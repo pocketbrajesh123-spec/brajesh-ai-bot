@@ -205,4 +205,92 @@ def scan_live_otc(chat_id):
 
 def check_real_result_bg(ticker, direction, entry_dt_ist, msg_id, chat_id):
     try:
-        expiry_ist = entry_dt_ist + timedelta(seconds=66)
+        wait_sec = ((entry_dt_ist + timedelta(seconds=66)) - datetime.now(IST)).total_seconds()
+        if wait_sec > 0:
+            time.sleep(wait_sec)
+        df = yf.download(ticker, period="1d", interval="1m", progress=False)
+        if df is not None and not df.empty:
+            if isinstance(df.columns, pd.MultiIndex):
+                df.columns = df.columns.get_level_values(0)
+            df.index = pd.to_datetime(df.index, utc=True)
+            t_min = entry_dt_ist.astimezone(timezone.utc).replace(second=0, microsecond=0)
+            if t_min in df.index:
+                op, cl = float(df.loc[t_min]["Open"]), float(df.loc[t_min]["Close"])
+                if (direction == "UP" and cl > op) or (direction == "DOWN" and cl < op):
+                    send_tg(f"✅ <b>WIN</b> <i>({op:.5f} ➔ {cl:.5f})</i>", chat_id=chat_id, reply_to=msg_id)
+                    return
+        mtg_ist = entry_dt_ist + timedelta(minutes=1)
+        wait_m = ((mtg_ist + timedelta(seconds=66)) - datetime.now(IST)).total_seconds()
+        if wait_m > 0:
+            time.sleep(wait_m)
+        df2 = yf.download(ticker, period="1d", interval="1m", progress=False)
+        if df2 is not None and not df2.empty:
+            if isinstance(df2.columns, pd.MultiIndex):
+                df2.columns = df2.columns.get_level_values(0)
+            df2.index = pd.to_datetime(df2.index, utc=True)
+            t_min2 = mtg_ist.astimezone(timezone.utc).replace(second=0, microsecond=0)
+            if t_min2 in df2.index:
+                op2, cl2 = float(df2.loc[t_min2]["Open"]), float(df2.loc[t_min2]["Close"])
+                m_win = (direction == "UP" and cl2 > op2) or (direction == "DOWN" and cl2 < op2)
+                send_tg(f"✅¹ <b>MTG WIN</b> <i>({op2:.5f} ➔ {cl2:.5f})</i>" if m_win else f"❌ <b>LOSS</b> <i>({op2:.5f} ➔ {cl2:.5f})</i>", chat_id=chat_id, reply_to=msg_id)
+    except Exception as e:
+        print("Real result err:", e)
+
+def scan_real_market(chat_id):
+    send_tg("🔍 <b>Scanning Real Market Pairs (All Price Action Pro)...</b>", chat_id=chat_id)
+    sample = REAL_PAIRS.copy()
+    random.shuffle(sample)
+    tickers = list(set([t for _, t in sample]))
+    try:
+        raw = yf.download(tickers, period="1d", interval="1m", group_by="ticker", progress=False, threads=True)
+    except Exception:
+        send_tg("⚠️ Market server busy hai, 5 second baad dubara click karein.", chat_id=chat_id)
+        return
+    for display_name, ticker in sample:
+        try:
+            sub = raw[ticker] if len(tickers) > 1 else raw
+            res = evaluate_price_action(sub.dropna())
+            if res:
+                _, direction, setup = res
+                now_ist = datetime.now(IST)
+                entry_dt_ist = (now_ist + timedelta(minutes=(2 if now_ist.second >= 50 else 1))).replace(second=0, microsecond=0)
+                msg_id = send_tg(format_msg(display_name, entry_dt_ist.strftime("%H:%M:%S"), direction, setup), chat_id=chat_id)
+                if msg_id:
+                    threading.Thread(target=check_real_result_bg, args=(ticker, direction, entry_dt_ist, msg_id, chat_id), daemon=True).start()
+                return
+        except Exception:
+            continue
+    send_tg("⚠️ <b>Abhi kisi Real Market pair par A+ Price Action setup nahi bana hai.</b>", chat_id=chat_id)
+
+@app.route("/")
+def home():
+    if RENDER_URL:
+        try:
+            requests.get(f"{BASE_URL}/setWebhook?url={RENDER_URL}/webhook", timeout=5)
+        except Exception:
+            pass
+    return f"BRAJESH AI 24/7 REAL PO OTC API + VIP LOCK LIVE ({RENDER_URL})"
+
+@app.route("/webhook", methods=["POST"])
+def webhook():
+    data = request.get_json(silent=True) or {}
+    message = data.get("message", {})
+    txt = message.get("text", "").strip()
+    cid = message.get("chat", {}).get("id", int(DEFAULT_CHAT_ID))
+    if cid not in unlocked:
+        if txt == VIP_PASS:
+            unlocked.add(cid)
+            send_tg("✅ <b>VIP Access Granted!</b> Neeche button dabakar signal lein 👇", chat_id=cid)
+        else:
+            requests.post(BASE_URL + "/sendMessage", json={"chat_id": cid, "text": "🔒 VIP Bot Locked! Access ke liye Password bhejein:"}, timeout=10)
+        return "OK", 200
+    if "GET OTC SIGNAL" in txt.upper():
+        threading.Thread(target=scan_live_otc, args=(cid,), daemon=True).start()
+    elif "GET SIGNAL" in txt.upper() or "/SIGNAL" in txt.upper():
+        threading.Thread(target=scan_real_market, args=(cid,), daemon=True).start()
+    elif "/START" in txt.upper():
+        send_tg("👑 <b>BRAJESH AI 24/7 Real Pocket Option OTC Live!</b>\nNeeche button dabakar signal lein 👇", chat_id=cid)
+    return "OK", 200
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))
