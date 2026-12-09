@@ -9,7 +9,7 @@ import yfinance as yf
 import pandas as pd
 
 BOT_TOKEN = "8660155193:AAF8dGT_6kbg5mUFDuYt2vzwAYb2FTqD3YY"
-CHAT_ID = "8908604348"
+DEFAULT_CHAT_ID = "8908604348"
 RENDER_URL = os.environ.get("RENDER_EXTERNAL_URL", "")
 
 REAL_PAIRS = [
@@ -40,8 +40,8 @@ KEYBOARD = {
 
 app = Flask(__name__)
 
-def send_tg(msg, reply_to=None):
-    payload = {"chat_id": CHAT_ID, "text": msg, "parse_mode": "HTML", "reply_markup": KEYBOARD}
+def send_tg(msg, chat_id=DEFAULT_CHAT_ID, reply_to=None):
+    payload = {"chat_id": chat_id, "text": msg, "parse_mode": "HTML", "reply_markup": KEYBOARD}
     if reply_to:
         payload["reply_to_message_id"] = reply_to
     try:
@@ -83,7 +83,7 @@ def check_exact_candle(ticker, target_dt_utc):
         return float(row["Open"]), float(row["Close"])
     return None
 
-def check_result_bg(ticker, direction, entry_dt_ist, msg_id):
+def check_result_bg(ticker, direction, entry_dt_ist, msg_id, chat_id):
     try:
         expiry_ist = entry_dt_ist + timedelta(seconds=66)
         wait_sec = (expiry_ist - datetime.now(IST)).total_seconds()
@@ -97,7 +97,7 @@ def check_result_bg(ticker, direction, entry_dt_ist, msg_id):
             open_p, close_p = res
             win = (direction == "UP" and close_p > open_p) or (direction == "DOWN" and close_p < open_p)
             if win:
-                send_tg(f"✅ <b>WIN</b> <i>({open_p:.5f} ➔ {close_p:.5f})</i>", reply_to=msg_id)
+                send_tg(f"✅ <b>WIN</b> <i>({open_p:.5f} ➔ {close_p:.5f})</i>", chat_id=chat_id, reply_to=msg_id)
                 return
 
         mtg_entry_ist = entry_dt_ist + timedelta(minutes=1)
@@ -112,9 +112,9 @@ def check_result_bg(ticker, direction, entry_dt_ist, msg_id):
             open_p2, close_p2 = res2
             mtg_win = (direction == "UP" and close_p2 > open_p2) or (direction == "DOWN" and close_p2 < open_p2)
             if mtg_win:
-                send_tg(f"✅¹ <b>MTG WIN</b> <i>({open_p2:.5f} ➔ {close_p2:.5f})</i>", reply_to=msg_id)
+                send_tg(f"✅¹ <b>MTG WIN</b> <i>({open_p2:.5f} ➔ {close_p2:.5f})</i>", chat_id=chat_id, reply_to=msg_id)
             else:
-                send_tg(f"❌ <b>LOSS</b> <i>({open_p2:.5f} ➔ {close_p2:.5f})</i>", reply_to=msg_id)
+                send_tg(f"❌ <b>LOSS</b> <i>({open_p2:.5f} ➔ {close_p2:.5f})</i>", chat_id=chat_id, reply_to=msg_id)
     except Exception as e:
         print("Result check err:", e)
 
@@ -173,8 +173,8 @@ def evaluate_all_price_action(df):
 
     return None
 
-def fast_scan(pair_list, label):
-    send_tg(f"🔍 <b>Scanning {label} (All Price Action Pro)...</b>")
+def fast_scan(pair_list, label, chat_id):
+    send_tg(f"🔍 <b>Scanning {label} (All Price Action Pro)...</b>", chat_id=chat_id)
     sample = pair_list.copy()
     random.shuffle(sample)
     tickers = list(set([t for _, t in sample]))
@@ -182,7 +182,7 @@ def fast_scan(pair_list, label):
     try:
         raw = yf.download(tickers, period="1d", interval="1m", group_by="ticker", progress=False, threads=True)
     except Exception:
-        send_tg("⚠️ Market server busy hai, 5 second baad dubara click karein.")
+        send_tg("⚠️ Market server busy hai, 5 second baad dubara click karein.", chat_id=chat_id)
         return
 
     best = None
@@ -205,11 +205,11 @@ def fast_scan(pair_list, label):
         et_str = entry_dt_ist.strftime("%H:%M:%S")
 
         msg = format_msg(display_name, et_str, direction, setup)
-        msg_id = send_tg(msg)
+        msg_id = send_tg(msg, chat_id=chat_id)
         if msg_id:
-            threading.Thread(target=check_result_bg, args=(ticker, direction, entry_dt_ist, msg_id), daemon=True).start()
+            threading.Thread(target=check_result_bg, args=(ticker, direction, entry_dt_ist, msg_id, chat_id), daemon=True).start()
     else:
-        send_tg("⚠️ <b>Abhi koi A+ Price Action setup nahi bana hai.</b>\n1 minute baad dubara check karein!")
+        send_tg("⚠️ <b>Abhi koi A+ Price Action setup nahi bana hai.</b>\n1 minute baad dubara check karein!", chat_id=chat_id)
 
 @app.route("/")
 def home():
@@ -218,20 +218,17 @@ def home():
             requests.get(f"{BASE_URL}/setWebhook?url={RENDER_URL}/webhook", timeout=5)
         except Exception:
             pass
-    return f"BRAJESH AI 24/7 WEBHOOK LIVE ({RENDER_URL})"
+    return f"BRAJESH AI 24/7 MULTI-USER WEBHOOK LIVE ({RENDER_URL})"
 
 @app.route("/webhook", methods=["POST"])
 def webhook():
     data = request.get_json(silent=True) or {}
-    txt = data.get("message", {}).get("text", "")
-    if "GET OTC SIGNAL" in txt.upper():
-        threading.Thread(target=fast_scan, args=(OTC_PAIRS, "Live OTC Pairs"), daemon=True).start()
-    elif "GET SIGNAL" in txt.upper() or "/SIGNAL" in txt.upper():
-        threading.Thread(target=fast_scan, args=(REAL_PAIRS, "Real Market Pairs"), daemon=True).start()
-    elif "/START" in txt.upper():
-        send_tg("👑 <b>BRAJESH AI 24/7 Webhook Ready!</b>\nButton dabakar turant signal lein 👇")
-    return "OK", 200
+    message = data.get("message", {})
+    txt = message.get("text", "")
+    user_chat_id = message.get("chat", {}).get("id", DEFAULT_CHAT_ID)
 
-if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 10000))
-    app.run(host="0.0.0.0", port=port)
+    if "GET OTC SIGNAL" in txt.upper():
+        threading.Thread(target=fast_scan, args=(OTC_PAIRS, "Live OTC Pairs", user_chat_id), daemon=True).start()
+    elif "GET SIGNAL" in txt.upper() or "/SIGNAL" in txt.upper():
+        threading.Thread(target=fast_scan, args=(REAL_PAIRS, "Real Market Pairs", user_chat_id), daemon=True).start()
+    elif "/START" in txt.upper():
