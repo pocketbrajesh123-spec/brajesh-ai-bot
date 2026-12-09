@@ -201,16 +201,29 @@ def home():
             pass
     return f"BRAJESH AI 24/7 MULTI-USER WEBHOOK LIVE ({RENDER_URL})"
 
-@app.route("/webhook",methods=["POST"])
-def webhook():
- d=request.get_json(silent=True) or {}
- m=d.get("message",{})
- t=m.get("text","")
- c=m.get("chat",{}).get("id",DEFAULT_CHAT_ID)
- if "GET OTC SIGNAL" in t.upper(): threading.Thread(target=fast_scan,args=(OTC_PAIRS,"Live OTC Pairs",c),daemon=True).start()
- elif "GET SIGNAL" in t.upper() or "/SIGNAL" in t.upper(): threading.Thread(target=fast_scan,args=(REAL_PAIRS,"Real Market Pairs",c),daemon=True).start()
- elif "/START" in t.upper(): send_tg("BRAJESH AI 24/7 Ready!",chat_id=c)
- return "OK",200
+VIP_PASS = "BRAJESH786"
+unlocked = {int(DEFAULT_CHAT_ID)}
 
-if __name__=="__main__":
- app.run(host="0.0.0.0",port=int(os.environ.get("PORT",10000)))
+@app.route("/webhook", methods=["POST"])
+def webhook():
+    data = request.get_json(silent=True) or {}
+    message = data.get("message", {})
+    txt = message.get("text", "").strip()
+    cid = message.get("chat", {}).get("id", int(DEFAULT_CHAT_ID))
+    if cid not in unlocked:
+        if txt == VIP_PASS:
+            unlocked.add(cid)
+            send_tg("VIP Access Granted! Neeche button dabakar signal lein", chat_id=cid)
+        else:
+            requests.post(BASE_URL + "/sendMessage", json={"chat_id": cid, "text": "VIP Bot Locked! Access ke liye sahi Password bhejein:"}, timeout=10)
+        return "OK", 200
+    if "GET OTC SIGNAL" in txt.upper():
+        threading.Thread(target=fast_scan, args=(OTC_PAIRS, "Live OTC Pairs", cid), daemon=True).start()
+    elif "GET SIGNAL" in txt.upper() or "/SIGNAL" in txt.upper():
+        threading.Thread(target=fast_scan, args=(REAL_PAIRS, "Real Market Pairs", cid), daemon=True).start()
+    elif "/START" in txt.upper():
+        send_tg("BRAJESH AI 24/7 VIP Ready! Neeche button dabakar signal lein", chat_id=cid)
+    return "OK", 200
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))
