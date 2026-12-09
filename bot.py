@@ -74,10 +74,8 @@ def check_exact_candle(ticker, target_dt_utc):
         return None
     if isinstance(df.columns, pd.MultiIndex):
         df.columns = df.columns.get_level_values(0)
-
     df.index = pd.to_datetime(df.index, utc=True)
     target_min = target_dt_utc.replace(second=0, microsecond=0)
-
     if target_min in df.index:
         row = df.loc[target_min]
         return float(row["Open"]), float(row["Close"])
@@ -89,23 +87,19 @@ def check_result_bg(ticker, direction, entry_dt_ist, msg_id, chat_id):
         wait_sec = (expiry_ist - datetime.now(IST)).total_seconds()
         if wait_sec > 0:
             time.sleep(wait_sec)
-
         entry_utc = entry_dt_ist.astimezone(timezone.utc)
         res = check_exact_candle(ticker, entry_utc)
-
         if res:
             open_p, close_p = res
             win = (direction == "UP" and close_p > open_p) or (direction == "DOWN" and close_p < open_p)
             if win:
                 send_tg(f"✅ <b>WIN</b> <i>({open_p:.5f} ➔ {close_p:.5f})</i>", chat_id=chat_id, reply_to=msg_id)
                 return
-
         mtg_entry_ist = entry_dt_ist + timedelta(minutes=1)
         mtg_expiry_ist = mtg_entry_ist + timedelta(seconds=66)
         wait_mtg = (mtg_expiry_ist - datetime.now(IST)).total_seconds()
         if wait_mtg > 0:
             time.sleep(wait_mtg)
-
         mtg_utc = mtg_entry_ist.astimezone(timezone.utc)
         res2 = check_exact_candle(ticker, mtg_utc)
         if res2:
@@ -124,36 +118,28 @@ def evaluate_all_price_action(df):
     df = df.dropna()
     if len(df) < 55:
         return None
-
     close_s = df["Close"].astype(float)
     ema20 = close_s.ewm(span=20, adjust=False).mean()
     ema50 = close_s.ewm(span=50, adjust=False).mean()
-
     c0 = df.iloc[-4]
     c1 = df.iloc[-3]
     c2 = df.iloc[-2]
-
     o0, h0, l0, cl0 = float(c0["Open"]), float(c0["High"]), float(c0["Low"]), float(c0["Close"])
     o1, h1, l1, cl1 = float(c1["Open"]), float(c1["High"]), float(c1["Low"]), float(c1["Close"])
     o2, h2, l2, cl2 = float(c2["Open"]), float(c2["High"]), float(c2["Low"]), float(c2["Close"])
-
     e20 = float(ema20.iloc[-2])
     e50 = float(ema50.iloc[-2])
-
     recent = df.iloc[-18:-2]
     support = float(recent["Low"].min())
     resistance = float(recent["High"].max())
-
     body0 = abs(cl0 - o0)
     body1 = abs(cl1 - o1)
     body2 = abs(cl2 - o2)
     upper_wick = h2 - max(o2, cl2)
     lower_wick = min(o2, cl2) - l2
     rng = h2 - l2 if (h2 - l2) > 0 else 0.00001
-
     uptrend = (cl2 > e20) and (e20 > e50)
     downtrend = (cl2 < e20) and (e20 < e50)
-
     if uptrend and cl1 < o1 and cl2 > o2 and body2 > body1 * 1.15 and cl2 > o1 and o2 <= cl1:
         return (100, "UP", "Bullish Engulfing + Trend")
     if downtrend and cl1 > o1 and cl2 < o2 and body2 > body1 * 1.15 and cl2 < o1 and o2 >= cl1:
@@ -170,7 +156,6 @@ def evaluate_all_price_action(df):
         return (90, "UP", "Clean Resistance Breakout")
     if downtrend and cl2 < support and cl1 >= support and (body2 / rng) > 0.72:
         return (90, "DOWN", "Clean Support Breakout")
-
     return None
 
 def fast_scan(pair_list, label, chat_id):
@@ -178,13 +163,11 @@ def fast_scan(pair_list, label, chat_id):
     sample = pair_list.copy()
     random.shuffle(sample)
     tickers = list(set([t for _, t in sample]))
-
     try:
         raw = yf.download(tickers, period="1d", interval="1m", group_by="ticker", progress=False, threads=True)
     except Exception:
         send_tg("⚠️ Market server busy hai, 5 second baad dubara click karein.", chat_id=chat_id)
         return
-
     best = None
     for display_name, ticker in sample:
         try:
@@ -196,14 +179,12 @@ def fast_scan(pair_list, label, chat_id):
                     best = (score, display_name, ticker, direction, setup)
         except Exception:
             continue
-
     if best:
         _, display_name, ticker, direction, setup = best
         now_ist = datetime.now(IST)
         add_min = 2 if now_ist.second >= 50 else 1
         entry_dt_ist = (now_ist + timedelta(minutes=add_min)).replace(second=0, microsecond=0)
         et_str = entry_dt_ist.strftime("%H:%M:%S")
-
         msg = format_msg(display_name, et_str, direction, setup)
         msg_id = send_tg(msg, chat_id=chat_id)
         if msg_id:
@@ -217,16 +198,17 @@ def home():
         try:
             requests.get(f"{BASE_URL}/setWebhook?url={RENDER_URL}/webhook", timeout=5)
         except Exception:
-    @app.route("/webhook", methods=["POST"])
+            pass
+    return f"BRAJESH AI 24/7 MULTI-USER WEBHOOK LIVE ({RENDER_URL})"
+
+@app.route("/webhook", methods=["POST"])
 def webhook():
     data = request.get_json(silent=True) or {}
     message = data.get("message", {})
     txt = message.get("text", "")
     user_chat_id = message.get("chat", {}).get("id", DEFAULT_CHAT_ID)
-    if "GET OTC SIGNAL" in txt.upper(): threading.Thread(target=fast_scan, args=(OTC_PAIRS, "Live OTC Pairs", user_chat_id), daemon=True).start()
-    elif "GET SIGNAL" in txt.upper() or "/SIGNAL" in txt.upper(): threading.Thread(target=fast_scan, args=(REAL_PAIRS, "Real Market Pairs", user_chat_id), daemon=True).start()
-    elif "/START" in txt.upper(): send_tg("👑 <b>BRAJESH AI 24/7 Ready!</b>\nNeeche button dabakar turant Price Action signal lein 👇", chat_id=user_chat_id)
-    return "OK", 200
-
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))
+    if "GET OTC SIGNAL" in txt.upper():
+        threading.Thread(target=fast_scan, args=(OTC_PAIRS, "Live OTC Pairs", user_chat_id), daemon=True).start()
+    elif "GET SIGNAL" in txt.upper() or "/SIGNAL" in txt.upper():
+        threading.Thread(target=fast_scan, args=(REAL_PAIRS, "Real Market Pairs", user_chat_id), daemon=True).start()
+    elif "/START" in txt.upper():
