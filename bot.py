@@ -26,12 +26,14 @@ REAL_PAIRS = [
     ("GBPJPY", "GBPJPY=X"), ("AUDJPY", "AUDJPY=X"), ("XAUUSD", "GC=F")
 ]
 
-OTC_ASSETS = [
-    ("EURUSD-OTC", "EURUSD_otc"), ("GBPUSD-OTC", "GBPUSD_otc"), ("USDJPY-OTC", "USDJPY_otc"),
-    ("AUDUSD-OTC", "AUDUSD_otc"), ("USDCAD-OTC", "USDCAD_otc"), ("USDCHF-OTC", "USDCHF_otc"),
-    ("NZDUSD-OTC", "NZDUSD_otc"), ("EURGBP-OTC", "EURGBP_otc"), ("EURJPY-OTC", "EURJPY_otc"),
-    ("AUDCAD-OTC", "AUDCAD_otc"), ("GBPJPY-OTC", "GBPJPY_otc"), ("AUDJPY-OTC", "AUDJPY_otc"),
-    ("XAUUSD-OTC", "XAUUSD_otc"), ("BTCUSD-OTC", "BTCUSD_otc")
+CRYPTO_247_PAIRS = [
+    ("EUR/USD OTC", "EURUSD=X"), ("GBP/USD OTC", "GBPUSD=X"),
+    ("USD/JPY OTC", "USDJPY=X"), ("AUD/USD OTC", "AUDUSD=X"),
+    ("AUD/CAD OTC", "AUDCAD=X"), ("AUD/CHF OTC", "AUDCHF=X"),
+    ("CHF/JPY OTC", "CHFJPY=X"), ("EUR/GBP OTC", "EURGBP=X"),
+    ("USD/CAD OTC", "USDCAD=X"), ("USD/CHF OTC", "USDCHF=X"),
+    ("NZD/USD OTC", "NZDUSD=X"), ("EUR/JPY OTC", "EURJPY=X"),
+    ("GBP/JPY OTC", "GBPJPY=X"), ("AUD/JPY OTC", "AUDJPY=X")
 ]
 
 IST = timezone(timedelta(hours=5, minutes=30))
