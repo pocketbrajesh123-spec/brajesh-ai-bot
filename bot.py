@@ -10,7 +10,7 @@ import pandas as pd
 
 BOT_TOKEN = "8660155193:AAF8dGT_6kbg5mUFDuYt2vzwAYb2FTqD3YY"
 CHAT_ID = "8908604348"
-RENDER_URL = "https://onrender.com"
+RENDER_URL = os.environ.get("RENDER_EXTERNAL_URL", "")
 
 REAL_PAIRS = [
     ("EURUSD", "EURUSD=X"), ("GBPUSD", "GBPUSD=X"), ("USDJPY", "USDJPY=X"),
@@ -213,11 +213,12 @@ def fast_scan(pair_list, label):
 
 @app.route("/")
 def home():
-    try:
-        requests.get(f"{BASE_URL}/setWebhook?url={RENDER_URL}/webhook", timeout=5)
-    except Exception:
-        pass
-    return "BRAJESH AI 24/7 WEBHOOK LIVE!"
+    if RENDER_URL:
+        try:
+            requests.get(f"{BASE_URL}/setWebhook?url={RENDER_URL}/webhook", timeout=5)
+        except Exception:
+            pass
+    return f"BRAJESH AI 24/7 WEBHOOK LIVE ({RENDER_URL})"
 
 @app.route("/webhook", methods=["POST"])
 def webhook():
