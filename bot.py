@@ -73,8 +73,7 @@ def format_msg(pair_name, entry_time, direction, setup_name):
     )
 
 def fetch_po_otc_candles(asset, count=65):
-    candles = []
-    done = threading.Event()
+    candles, done = [], threading.Event()
     def on_open(ws):
         ws.send("40")
     def on_message(ws, message):
@@ -84,9 +83,9 @@ def fetch_po_otc_candles(asset, count=65):
         elif message.startswith("40"):
             ws.send(PO_AUTH)
         elif "auth/success" in message:
-            req = json.dumps(["loadHistoryPeriod", {"asset": asset, "index": int(time.time()), "time": int(time.time()), "offset": count * 60, "period": 60}])
-            ws.send("42" + req)
-        elif "loadHistoryPeriod" in message:
+            ws.send("42" + json.dumps(["changeSymbol", {"asset": asset, "period": 60}]))
+            ws.send("42" + json.dumps(["loadHistoryPeriod", {"asset": asset, "index": int(time.time()), "time": int(time.time()), "offset": count * 60, "period": 60}]))
+        elif "loadHistoryPeriod" in message or "history" in message.lower():
             try:
                 raw = json.loads(message[2:])[1]
                 data = raw.get("data", raw) if isinstance(raw, dict) else raw
@@ -94,12 +93,18 @@ def fetch_po_otc_candles(asset, count=65):
                     candles = data
             except Exception:
                 pass
-            done.set()
-            ws.close()
+            if candles:
+                done.set()
+                ws.close()
     try:
-        ws = websocket.WebSocketApp(PO_WS_URL, on_open=on_open, on_message=on_message)
+        ws = websocket.WebSocketApp(
+            PO_WS_URL,
+            header=["Origin: https://pocketoption.com", "User-Agent: Mozilla/5.0"],
+            on_open=on_open,
+            on_message=on_message
+        )
         threading.Thread(target=ws.run_forever, daemon=True).start()
-        done.wait(timeout=4.5)
+        done.wait(timeout=4.0)
         ws.close()
     except Exception:
         pass
@@ -111,10 +116,7 @@ def fetch_po_otc_candles(asset, count=65):
             rows.append({"time": int(c.get("time", 0)), "Open": float(c.get("open", 0)), "High": float(c.get("high", 0)), "Low": float(c.get("low", 0)), "Close": float(c.get("close", 0))})
         elif isinstance(c, list) and len(c) >= 5:
             rows.append({"time": int(c[0]), "Open": float(c[1]), "High": float(c[4]), "Low": float(c[3]), "Close": float(c[2])})
-    if len(rows) < 25:
-        return None
-    df = pd.DataFrame(rows).sort_values("time").drop_duplicates("time").reset_index(drop=True)
-    return df
+    return pd.DataFrame(rows).sort_values("time").drop_duplicates("time").reset_index(drop=True) if len(rows) >= 25 else None
 
 def evaluate_price_action(df):
     if df is None or df.empty or len(df) < 25:
