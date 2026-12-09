@@ -3,13 +3,14 @@ import threading
 import random
 import os
 from datetime import datetime, timedelta, timezone
-from flask import Flask
+from flask import Flask, request
 import requests
 import yfinance as yf
 import pandas as pd
 
 BOT_TOKEN = "8660155193:AAF8dGT_6kbg5mUFDuYt2vzwAYb2FTqD3YY"
 CHAT_ID = "8908604348"
+RENDER_URL = "https://onrender.com"
 
 REAL_PAIRS = [
     ("EURUSD", "EURUSD=X"), ("GBPUSD", "GBPUSD=X"), ("USDJPY", "USDJPY=X"),
@@ -38,10 +39,6 @@ KEYBOARD = {
 }
 
 app = Flask(__name__)
-
-@app.route("/")
-def home():
-    return "BRAJESH AI 24/7 ALL PRICE ACTION PRO ENGINE RUNNING!"
 
 def send_tg(msg, reply_to=None):
     payload = {"chat_id": CHAT_ID, "text": msg, "parse_mode": "HTML", "reply_markup": KEYBOARD}
@@ -121,7 +118,6 @@ def check_result_bg(ticker, direction, entry_dt_ist, msg_id):
     except Exception as e:
         print("Result check err:", e)
 
-# --- PURE ALL PRICE ACTION PRO ENGINE ---
 def evaluate_all_price_action(df):
     if df is None or df.empty or len(df) < 55:
         return None
@@ -133,9 +129,9 @@ def evaluate_all_price_action(df):
     ema20 = close_s.ewm(span=20, adjust=False).mean()
     ema50 = close_s.ewm(span=50, adjust=False).mean()
 
-    c0 = df.iloc[-4]  # 3rd last closed candle
-    c1 = df.iloc[-3]  # 2nd last closed candle
-    c2 = df.iloc[-2]  # Latest closed candle
+    c0 = df.iloc[-4]
+    c1 = df.iloc[-3]
+    c2 = df.iloc[-2]
 
     o0, h0, l0, cl0 = float(c0["Open"]), float(c0["High"]), float(c0["Low"]), float(c0["Close"])
     o1, h1, l1, cl1 = float(c1["Open"]), float(c1["High"]), float(c1["Low"]), float(c1["Close"])
@@ -158,31 +154,18 @@ def evaluate_all_price_action(df):
     uptrend = (cl2 > e20) and (e20 > e50)
     downtrend = (cl2 < e20) and (e20 < e50)
 
-    # 1. Bullish / Bearish Engulfing (Score 100)
     if uptrend and cl1 < o1 and cl2 > o2 and body2 > body1 * 1.15 and cl2 > o1 and o2 <= cl1:
         return (100, "UP", "Bullish Engulfing + Trend")
     if downtrend and cl1 > o1 and cl2 < o2 and body2 > body1 * 1.15 and cl2 < o1 and o2 >= cl1:
         return (100, "DOWN", "Bearish Engulfing + Trend")
-
-    # 2. Morning Star / Evening Star 3-Candle Reversal (Score 98)
     if cl0 < o0 and body0 > body1 * 1.5 and cl2 > o2 and cl2 > (o0 + cl0) / 2 and l1 <= support * 1.001:
         return (98, "UP", "Morning Star Reversal")
     if cl0 > o0 and body0 > body1 * 1.5 and cl2 < o2 and cl2 < (o0 + cl0) / 2 and h1 >= resistance * 0.999:
         return (98, "DOWN", "Evening Star Reversal")
-
-    # 3. Support / Resistance Rejection Pin Bar (Score 95)
     if uptrend and lower_wick > (body2 * 2.3) and (lower_wick / rng) > 0.65 and l2 <= support * 1.0008:
         return (95, "UP", "Support Rejection Pin Bar")
     if downtrend and upper_wick > (body2 * 2.3) and (upper_wick / rng) > 0.65 and h2 >= resistance * 0.9992:
         return (95, "DOWN", "Resistance Rejection Pin Bar")
-
-    # 4. Inside Bar Breakout (Score 92)
-    if uptrend and h1 < h0 and l1 > l0 and cl2 > h0 and (body2 / rng) > 0.65:
-        return (92, "UP", "Bullish Inside Bar Breakout")
-    if downtrend and h1 < h0 and l1 > l0 and cl2 < l0 and (body2 / rng) > 0.65:
-        return (92, "DOWN", "Bearish Inside Bar Breakout")
-
-    # 5. Clean Resistance / Support Breakout (Score 90)
     if uptrend and cl2 > resistance and cl1 <= resistance and (body2 / rng) > 0.72:
         return (90, "UP", "Clean Resistance Breakout")
     if downtrend and cl2 < support and cl1 >= support and (body2 / rng) > 0.72:
@@ -226,14 +209,25 @@ def fast_scan(pair_list, label):
         if msg_id:
             threading.Thread(target=check_result_bg, args=(ticker, direction, entry_dt_ist, msg_id), daemon=True).start()
     else:
-        send_tg("⚠️ <b>Abhi koi A+ Price Action setup (Engulfing / Pin Bar / Breakout / Inside Bar) nahi bana hai.</b>\n1 minute baad dubara check karein!")
+        send_tg("⚠️ <b>Abhi koi A+ Price Action setup nahi bana hai.</b>\n1 minute baad dubara check karein!")
 
-def bot_worker():
-    last_id = 0
-    try:
-        init_res = requests.get(f"{BASE_URL}/getUpdates?offset=-1", timeout=10).json()
-        if init_res.get("result"):
-            last_id = init_res["result"][-1]["update_id"]
-    except Exception:
-        pass
+@app.route("/")
+def home():
+    requests.get(f"{BASE_URL}/setWebhook?url={RENDER_URL}/webhook", timeout=5)
+    return "BRAJESH AI 24/7 WEBHOOK LIVE!"
 
+@app.route("/webhook", methods=["POST"])
+def webhook():
+    data = request.get_json(silent=True) or {}
+    txt = data.get("message", {}).get("text", "")
+    if "GET OTC SIGNAL" in txt.upper():
+        threading.Thread(target=fast_scan, args=(OTC_PAIRS, "Live OTC Pairs"), daemon=True).start()
+    elif "GET SIGNAL" in txt.upper() or "/SIGNAL" in txt.upper():
+        threading.Thread(target=fast_scan, args=(REAL_PAIRS, "Real Market Pairs"), daemon=True).start()
+    elif "/START" in txt.upper():
+        send_tg("👑 <b>BRAJESH AI 24/7 Webhook Ready!</b>\nButton dabakar turant signal lein 👇")
+    return "OK", 200
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 10000))
+    app.run(host="0.0.0.0", port=port)
