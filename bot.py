@@ -130,27 +130,34 @@ def evaluate_price_action(df):
     recent = df.iloc[-16:-2]
     support, resistance = float(recent["Low"].min()), float(recent["High"].max())
     body0, body1, body2 = abs(cl0 - o0), abs(cl1 - o1), abs(cl2 - o2)
-    upper_wick = h2 - max(o2, cl2)
-    lower_wick = min(o2, cl2) - l2
+    upper_wick, lower_wick = h2 - max(o2, cl2), min(o2, cl2) - l2
     rng = h2 - l2 if (h2 - l2) > 0 else 0.00001
-    uptrend = (cl2 > e20) and (e20 >= e50)
-    downtrend = (cl2 < e20) and (e20 <= e50)
-    if uptrend and cl1 < o1 and cl2 > o2 and body2 > body1 * 1.1 and cl2 > o1 and o2 <= cl1:
+    uptrend, downtrend = (cl2 > e20) and (e20 >= e50), (cl2 < e20) and (e20 <= e50)
+
+    if uptrend and cl1 < o1 and cl2 > o2 and body2 > body1 * 1.05 and cl2 > o1:
         return (100, "UP", "Bullish Engulfing + Trend")
-    if downtrend and cl1 > o1 and cl2 < o2 and body2 > body1 * 1.1 and cl2 < o1 and o2 >= cl1:
+    if downtrend and cl1 > o1 and cl2 < o2 and body2 > body1 * 1.05 and cl2 < o1:
         return (100, "DOWN", "Bearish Engulfing + Trend")
-    if cl0 < o0 and body0 > body1 * 1.4 and cl2 > o2 and cl2 > (o0 + cl0) / 2 and l1 <= support * 1.001:
+    if cl0 < o0 and body0 > body1 * 1.3 and cl2 > o2 and cl2 > (o0 + cl0) / 2 and l1 <= support * 1.0015:
         return (98, "UP", "Morning Star Reversal")
-    if cl0 > o0 and body0 > body1 * 1.4 and cl2 < o2 and cl2 < (o0 + cl0) / 2 and h1 >= resistance * 0.999:
+    if cl0 > o0 and body0 > body1 * 1.3 and cl2 < o2 and cl2 < (o0 + cl0) / 2 and h1 >= resistance * 0.9985:
         return (98, "DOWN", "Evening Star Reversal")
-    if uptrend and lower_wick > (body2 * 2.1) and (lower_wick / rng) > 0.62 and l2 <= support * 1.001:
+    if lower_wick > (body2 * 2.0) and (lower_wick / rng) > 0.58 and l2 <= support * 1.0015:
         return (95, "UP", "Support Rejection Pin Bar")
-    if downtrend and upper_wick > (body2 * 2.1) and (upper_wick / rng) > 0.62 and h2 >= resistance * 0.999:
+    if upper_wick > (body2 * 2.0) and (upper_wick / rng) > 0.58 and h2 >= resistance * 0.9985:
         return (95, "DOWN", "Resistance Rejection Pin Bar")
-    if uptrend and cl2 > resistance and cl1 <= resistance and (body2 / rng) > 0.68:
-        return (90, "UP", "Clean Resistance Breakout")
-    if downtrend and cl2 < support and cl1 >= support and (body2 / rng) > 0.68:
-        return (90, "DOWN", "Clean Support Breakout")
+    if uptrend and cl2 > resistance and (body2 / rng) > 0.62:
+        return (92, "UP", "Clean Resistance Breakout")
+    if downtrend and cl2 < support and (body2 / rng) > 0.62:
+        return (92, "DOWN", "Clean Support Breakout")
+    if uptrend and cl0 > o0 and cl1 > o1 and cl2 > o2 and cl2 > cl1 > cl0 and (body2 / rng) > 0.55:
+        return (88, "UP", "3-Candle Bullish Momentum")
+    if downtrend and cl0 < o0 and cl1 < o1 and cl2 < o2 and cl2 < cl1 < cl0 and (body2 / rng) > 0.55:
+        return (88, "DOWN", "3-Candle Bearish Momentum")
+    if uptrend and l2 <= e20 * 1.0005 and cl2 > e20 and cl2 > o2 and (body2 / rng) > 0.52:
+        return (85, "UP", "EMA20 Dynamic Support Bounce")
+    if downtrend and h2 >= e20 * 0.9995 and cl2 < e20 and cl2 < o2 and (body2 / rng) > 0.52:
+        return (85, "DOWN", "EMA20 Dynamic Resistance Rejection")
     return None
 
 def check_otc_result_bg(asset, direction, entry_dt_ist, msg_id, chat_id):
@@ -188,7 +195,7 @@ def scan_live_otc(chat_id):
     send_tg("⚡ <b>Scanning Real Pocket Option OTC Live Candles...</b>", chat_id=chat_id)
     sample = OTC_ASSETS.copy()
     random.shuffle(sample)
-    for display_name, asset in sample[:6]:
+    for display_name, asset in sample:
         df = fetch_po_otc_candles(asset, count=60)
         res = evaluate_price_action(df)
         if res:
