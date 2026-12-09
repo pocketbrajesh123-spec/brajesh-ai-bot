@@ -213,7 +213,10 @@ def fast_scan(pair_list, label):
 
 @app.route("/")
 def home():
-    requests.get(f"{BASE_URL}/setWebhook?url={RENDER_URL}/webhook", timeout=5)
+    try:
+        requests.get(f"{BASE_URL}/setWebhook?url={RENDER_URL}/webhook", timeout=5)
+    except Exception:
+        pass
     return "BRAJESH AI 24/7 WEBHOOK LIVE!"
 
 @app.route("/webhook", methods=["POST"])
