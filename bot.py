@@ -201,14 +201,16 @@ def home():
             pass
     return f"BRAJESH AI 24/7 MULTI-USER WEBHOOK LIVE ({RENDER_URL})"
 
-@app.route("/webhook", methods=["POST"])
+@app.route("/webhook",methods=["POST"])
 def webhook():
-    data = request.get_json(silent=True) or {}
-    message = data.get("message", {})
-    txt = message.get("text", "")
-    user_chat_id = message.get("chat", {}).get("id", DEFAULT_CHAT_ID)
-    if "GET OTC SIGNAL" in txt.upper():
-        threading.Thread(target=fast_scan, args=(OTC_PAIRS, "Live OTC Pairs", user_chat_id), daemon=True).start()
-    elif "GET SIGNAL" in txt.upper() or "/SIGNAL" in txt.upper():
-        threading.Thread(target=fast_scan, args=(REAL_PAIRS, "Real Market Pairs", user_chat_id), daemon=True).start()
-    elif "/START" in txt.upper():
+ d=request.get_json(silent=True) or {}
+ m=d.get("message",{})
+ t=m.get("text","")
+ c=m.get("chat",{}).get("id",DEFAULT_CHAT_ID)
+ if "GET OTC SIGNAL" in t.upper(): threading.Thread(target=fast_scan,args=(OTC_PAIRS,"Live OTC Pairs",c),daemon=True).start()
+ elif "GET SIGNAL" in t.upper() or "/SIGNAL" in t.upper(): threading.Thread(target=fast_scan,args=(REAL_PAIRS,"Real Market Pairs",c),daemon=True).start()
+ elif "/START" in t.upper(): send_tg("BRAJESH AI 24/7 Ready!",chat_id=c)
+ return "OK",200
+
+if __name__=="__main__":
+ app.run(host="0.0.0.0",port=int(os.environ.get("PORT",10000)))
