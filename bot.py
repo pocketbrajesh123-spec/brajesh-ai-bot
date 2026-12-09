@@ -1,14 +1,7 @@
-import time
-import threading
-import random
-import json
-import os
+import time, threading, random, os
 from datetime import datetime, timedelta, timezone
 from flask import Flask, request
-import requests
-import websocket
-import yfinance as yf
-import pandas as pd
+import requests, yfinance as yf, pandas as pd
 
 BOT_TOKEN = "8660155193:AAF8dGT_6kbg5mUFDuYt2vzwAYb2FTqD3YY"
 DEFAULT_CHAT_ID = "8908604348"
@@ -16,17 +9,14 @@ RENDER_URL = os.environ.get("RENDER_EXTERNAL_URL", "")
 VIP_PASS = "BRAJESH786"
 unlocked = {int(DEFAULT_CHAT_ID)}
 
-PO_WS_URL = "wss://api-eu.po.market/socket.io/?EIO=4&transport=websocket"
-PO_AUTH = '42["auth",{"sessionToken":"72c4122f8632673ac73c5d2ffa75958c","uid":"145827161","lang":"en","currentUrl":"cabinet/demo-quick-high-low","isChart":1}]'
-
 REAL_PAIRS = [
-    ("EURUSD", "EURUSD=X"), ("GBPUSD", "GBPUSD=X"), ("USDJPY", "USDJPY=X"),
-    ("AUDUSD", "AUDUSD=X"), ("USDCAD", "USDCAD=X"), ("USDCHF", "USDCHF=X"),
-    ("NZDUSD", "NZDUSD=X"), ("EURGBP", "EURGBP=X"), ("EURJPY", "EURJPY=X"),
-    ("GBPJPY", "GBPJPY=X"), ("AUDJPY", "AUDJPY=X"), ("XAUUSD", "GC=F")
+    ("EUR/USD", "EURUSD=X"), ("GBP/USD", "GBPUSD=X"), ("USD/JPY", "USDJPY=X"),
+    ("AUD/USD", "AUDUSD=X"), ("USD/CAD", "USDCAD=X"), ("USD/CHF", "USDCHF=X"),
+    ("NZD/USD", "NZDUSD=X"), ("EUR/GBP", "EURGBP=X"), ("EUR/JPY", "EURJPY=X"),
+    ("GBP/JPY", "GBPJPY=X"), ("AUD/JPY", "AUDJPY=X")
 ]
 
-CRYPTO_247_PAIRS = [
+OTC_PAIRS = [
     ("EUR/USD OTC", "EURUSD=X"), ("GBP/USD OTC", "GBPUSD=X"),
     ("USD/JPY OTC", "USDJPY=X"), ("AUD/USD OTC", "AUDUSD=X"),
     ("AUD/CAD OTC", "AUDCAD=X"), ("AUD/CHF OTC", "AUDCHF=X"),
@@ -37,13 +27,8 @@ CRYPTO_247_PAIRS = [
 ]
 
 IST = timezone(timedelta(hours=5, minutes=30))
-BASE_URL = chr(104)+chr(116)+chr(116)+chr(112)+chr(115)+chr(58)+chr(47)+chr(47)+chr(97)+chr(112)+chr(105)+chr(46)+chr(116)+chr(101)+chr(108)+chr(101)+chr(103)+chr(114)+chr(97)+chr(109)+chr(46)+chr(111)+chr(114)+chr(103)+chr(47)+chr(98)+chr(111)+chr(116) + BOT_TOKEN
-
-KEYBOARD = {
-    "keyboard": [[{"text": "📊 GET SIGNAL"}, {"text": "⚡ GET OTC SIGNAL"}]],
-    "resize_keyboard": True
-}
-
+BASE_URL = "https://telegram.org" + BOT_TOKEN
+KEYBOARD = {"keyboard": [[{"text": "📊 GET SIGNAL"}, {"text": "⚡ GET OTC SIGNAL"}]], "resize_keyboard": True}
 app = Flask(__name__)
 
 def send_tg(msg, chat_id=DEFAULT_CHAT_ID, reply_to=None):
@@ -51,10 +36,8 @@ def send_tg(msg, chat_id=DEFAULT_CHAT_ID, reply_to=None):
     if reply_to:
         payload["reply_to_message_id"] = reply_to
     try:
-        res = requests.post(BASE_URL + "/sendMessage", json=payload, timeout=10).json()
-        return res.get("result", {}).get("message_id")
-    except Exception as e:
-        print("TG Error:", e)
+        return requests.post(BASE_URL + "/sendMessage", json=payload, timeout=10).json().get("result", {}).get("message_id")
+    except Exception:
         return None
 
 def format_msg(pair_name, entry_time, direction, setup_name):
@@ -73,52 +56,6 @@ def format_msg(pair_name, entry_time, direction, setup_name):
         f"💲 <i>Follow Proper Money Management</i>\n"
         f"⏳ <i>Always Select 1 Minute time frame</i>"
     )
-
-def fetch_po_otc_candles(asset, count=65):
-    candles, done = [], threading.Event()
-    def on_open(ws):
-        ws.send("40")
-    def on_message(ws, message):
-        nonlocal candles
-        if message == "2":
-            ws.send("3")
-        elif message.startswith("40"):
-            ws.send(PO_AUTH)
-        elif "auth/success" in message:
-            ws.send("42" + json.dumps(["changeSymbol", {"asset": asset, "period": 60}]))
-            ws.send("42" + json.dumps(["loadHistoryPeriod", {"asset": asset, "index": int(time.time()), "time": int(time.time()), "offset": count * 60, "period": 60}]))
-        elif "loadHistoryPeriod" in message or "history" in message.lower():
-            try:
-                raw = json.loads(message[2:])[1]
-                data = raw.get("data", raw) if isinstance(raw, dict) else raw
-                if isinstance(data, list) and len(data) > 10:
-                    candles = data
-            except Exception:
-                pass
-            if candles:
-                done.set()
-                ws.close()
-    try:
-        ws = websocket.WebSocketApp(
-            PO_WS_URL,
-            header=["Origin: https://pocketoption.com", "User-Agent: Mozilla/5.0"],
-            on_open=on_open,
-            on_message=on_message
-        )
-        threading.Thread(target=ws.run_forever, daemon=True).start()
-        done.wait(timeout=4.0)
-        ws.close()
-    except Exception:
-        pass
-    if not candles:
-        return None
-    rows = []
-    for c in candles:
-        if isinstance(c, dict):
-            rows.append({"time": int(c.get("time", 0)), "Open": float(c.get("open", 0)), "High": float(c.get("high", 0)), "Low": float(c.get("low", 0)), "Close": float(c.get("close", 0))})
-        elif isinstance(c, list) and len(c) >= 5:
-            rows.append({"time": int(c[0]), "Open": float(c[1]), "High": float(c[4]), "Low": float(c[3]), "Close": float(c[2])})
-    return pd.DataFrame(rows).sort_values("time").drop_duplicates("time").reset_index(drop=True) if len(rows) >= 25 else None
 
 def evaluate_price_action(df):
     if df is None or df.empty or len(df) < 25:
@@ -164,57 +101,7 @@ def evaluate_price_action(df):
         return (85, "DOWN", "EMA20 Dynamic Resistance Rejection")
     return None
 
-def check_otc_result_bg(asset, direction, entry_dt_ist, msg_id, chat_id):
-    try:
-        expiry_ist = entry_dt_ist + timedelta(seconds=65)
-        wait_s = (expiry_ist - datetime.now(IST)).total_seconds()
-        if wait_s > 0:
-            time.sleep(wait_s)
-        target_ts = int(entry_dt_ist.timestamp())
-        df = fetch_po_otc_candles(asset, count=15)
-        if df is not None:
-            match = df[df["time"] == target_ts]
-            if not match.empty:
-                op, cl = float(match.iloc[0]["Open"]), float(match.iloc[0]["Close"])
-                win = (direction == "UP" and cl > op) or (direction == "DOWN" and cl < op)
-                if win:
-                    send_tg(f"✅ <b>WIN</b> <i>({op:.5f} ➔ {cl:.5f})</i>", chat_id=chat_id, reply_to=msg_id)
-                    return
-        mtg_ist = entry_dt_ist + timedelta(minutes=1)
-        wait_m = ((mtg_ist + timedelta(seconds=65)) - datetime.now(IST)).total_seconds()
-        if wait_m > 0:
-            time.sleep(wait_m)
-        mtg_ts = int(mtg_ist.timestamp())
-        df2 = fetch_po_otc_candles(asset, count=15)
-        if df2 is not None:
-            match2 = df2[df2["time"] == mtg_ts]
-            if not match2.empty:
-                op2, cl2 = float(match2.iloc[0]["Open"]), float(match2.iloc[0]["Close"])
-                m_win = (direction == "UP" and cl2 > op2) or (direction == "DOWN" and cl2 < op2)
-                send_tg(f"✅¹ <b>MTG WIN</b> <i>({op2:.5f} ➔ {cl2:.5f})</i>" if m_win else f"❌ <b>LOSS</b> <i>({op2:.5f} ➔ {cl2:.5f})</i>", chat_id=chat_id, reply_to=msg_id)
-    except Exception as e:
-        print("OTC result err:", e)
-
-def scan_live_otc(chat_id):
-    send_tg("⚡ <b>Scanning Real Pocket Option OTC Live Candles...</b>", chat_id=chat_id)
-    sample = OTC_ASSETS.copy()
-    random.shuffle(sample)
-    for display_name, asset in sample:
-        df = fetch_po_otc_candles(asset, count=60)
-        res = evaluate_price_action(df)
-        if res:
-            _, direction, setup = res
-            now_ist = datetime.now(IST)
-            add_min = 2 if now_ist.second >= 50 else 1
-            entry_dt_ist = (now_ist + timedelta(minutes=add_min)).replace(second=0, microsecond=0)
-            msg = format_msg(display_name, entry_dt_ist.strftime("%H:%M:%S"), direction, setup)
-            msg_id = send_tg(msg, chat_id=chat_id)
-            if msg_id:
-                threading.Thread(target=check_otc_result_bg, args=(asset, direction, entry_dt_ist, msg_id, chat_id), daemon=True).start()
-            return
-    send_tg("⚠️ <b>Abhi kisi OTC pair par A+ Price Action setup nahi bana hai.</b>\n1 minute baad dubara check karein!", chat_id=chat_id)
-
-def check_real_result_bg(ticker, direction, entry_dt_ist, msg_id, chat_id):
+def check_result_bg(ticker, direction, entry_dt_ist, msg_id, chat_id):
     try:
         wait_sec = ((entry_dt_ist + timedelta(seconds=66)) - datetime.now(IST)).total_seconds()
         if wait_sec > 0:
@@ -245,33 +132,38 @@ def check_real_result_bg(ticker, direction, entry_dt_ist, msg_id, chat_id):
                 m_win = (direction == "UP" and cl2 > op2) or (direction == "DOWN" and cl2 < op2)
                 send_tg(f"✅¹ <b>MTG WIN</b> <i>({op2:.5f} ➔ {cl2:.5f})</i>" if m_win else f"❌ <b>LOSS</b> <i>({op2:.5f} ➔ {cl2:.5f})</i>", chat_id=chat_id, reply_to=msg_id)
     except Exception as e:
-        print("Real result err:", e)
+        print("Result err:", e)
 
-def scan_real_market(chat_id):
-    send_tg("🔍 <b>Scanning Real Market Pairs (All Price Action Pro)...</b>", chat_id=chat_id)
-    sample = REAL_PAIRS.copy()
+def fast_scan(pair_list, label, chat_id):
+    send_tg(f"⚡ <b>Scanning {label} (All Price Action Pro)...</b>", chat_id=chat_id)
+    sample = pair_list.copy()
     random.shuffle(sample)
     tickers = list(set([t for _, t in sample]))
     try:
         raw = yf.download(tickers, period="1d", interval="1m", group_by="ticker", progress=False, threads=True)
     except Exception:
-        send_tg("⚠️ Market server busy hai, 5 second baad dubara click karein.", chat_id=chat_id)
+        send_tg("⚠️ Server busy hai, 5 second baad dubara click karein.", chat_id=chat_id)
         return
+    best = None
     for display_name, ticker in sample:
         try:
             sub = raw[ticker] if len(tickers) > 1 else raw
             res = evaluate_price_action(sub.dropna())
             if res:
-                _, direction, setup = res
-                now_ist = datetime.now(IST)
-                entry_dt_ist = (now_ist + timedelta(minutes=(2 if now_ist.second >= 50 else 1))).replace(second=0, microsecond=0)
-                msg_id = send_tg(format_msg(display_name, entry_dt_ist.strftime("%H:%M:%S"), direction, setup), chat_id=chat_id)
-                if msg_id:
-                    threading.Thread(target=check_real_result_bg, args=(ticker, direction, entry_dt_ist, msg_id, chat_id), daemon=True).start()
-                return
+                score, direction, setup = res
+                if not best or score > best[0]:
+                    best = (score, display_name, ticker, direction, setup)
         except Exception:
             continue
-    send_tg("⚠️ <b>Abhi kisi Real Market pair par A+ Price Action setup nahi bana hai.</b>", chat_id=chat_id)
+    if best:
+        _, display_name, ticker, direction, setup = best
+        now_ist = datetime.now(IST)
+        entry_dt_ist = (now_ist + timedelta(minutes=(2 if now_ist.second >= 50 else 1))).replace(second=0, microsecond=0)
+        msg_id = send_tg(format_msg(display_name, entry_dt_ist.strftime("%H:%M:%S"), direction, setup), chat_id=chat_id)
+        if msg_id:
+            threading.Thread(target=check_result_bg, args=(ticker, direction, entry_dt_ist, msg_id, chat_id), daemon=True).start()
+    else:
+        send_tg("⚠️ <b>Abhi kisi pair par A+ Price Action setup nahi bana hai.</b>\n1 minute baad dubara check karein!", chat_id=chat_id)
 
 @app.route("/")
 def home():
@@ -280,7 +172,7 @@ def home():
             requests.get(f"{BASE_URL}/setWebhook?url={RENDER_URL}/webhook", timeout=5)
         except Exception:
             pass
-    return f"BRAJESH AI 24/7 REAL PO OTC API + VIP LOCK LIVE ({RENDER_URL})"
+    return f"BRAJESH AI 24/7 FINAL V2 LIVE ({RENDER_URL})"
 
 @app.route("/webhook", methods=["POST"])
 def webhook():
@@ -296,11 +188,13 @@ def webhook():
             requests.post(BASE_URL + "/sendMessage", json={"chat_id": cid, "text": "🔒 VIP Bot Locked! Access ke liye Password bhejein:"}, timeout=10)
         return "OK", 200
     if "GET OTC SIGNAL" in txt.upper():
-        threading.Thread(target=scan_live_otc, args=(cid,), daemon=True).start()
+        threading.Thread(target=fast_scan, args=(OTC_PAIRS, "Pocket Option OTC Pairs", cid), daemon=True).start()
     elif "GET SIGNAL" in txt.upper() or "/SIGNAL" in txt.upper():
-        threading.Thread(target=scan_real_market, args=(cid,), daemon=True).start()
+
+
+        threading.Thread(target=fast_scan, args=(REAL_PAIRS, "Real Market Pairs", cid), daemon=True).start()
     elif "/START" in txt.upper():
-        send_tg("👑 <b>BRAJESH AI 24/7 Real Pocket Option OTC Live!</b>\nNeeche button dabakar signal lein 👇", chat_id=cid)
+        send_tg("👑 <b>BRAJESH AI 24/7 Ready!</b>\nNeeche button dabakar signal lein 👇", chat_id=cid)
     return "OK", 200
 
 if __name__ == "__main__":
