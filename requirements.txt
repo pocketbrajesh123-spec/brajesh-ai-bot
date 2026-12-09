@@ -1,5 +1,4 @@
 requests
 yfinance
 pandas
-ta
 flask
