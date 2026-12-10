@@ -16,8 +16,7 @@ app = Flask(__name__)
 if not BOT_TOKEN:
     print("ERROR: BOT_TOKEN missing in Render Environment")
 
-BASE_URL = f"https://telegram.org{8660155193:AAEB9kcynAG1JKEGYuSf2ZVAjspHmLoefGo}"
-
+BASE_URL = f"https://telegram.org{BOT_TOKEN}"
 IST = pytz.timezone("Asia/Kolkata")
 
 KEYBOARD = {
@@ -172,7 +171,6 @@ def analyze_pair(pair_name, ticker):
 
 def get_best_live_signal():
     now_ist = datetime.now(IST)
-    # Forex market weekend check (Saturday & Sunday)
     if now_ist.weekday() == 5 or (now_ist.weekday() == 6 and now_ist.hour < 21):
         return (
             "⏸️ <b>Live Forex Market Closed (Weekend)</b>\n\n"
@@ -280,3 +278,5 @@ def webhook():
 
     return "OK", 200
 
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))
