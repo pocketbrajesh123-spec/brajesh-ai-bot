@@ -16,7 +16,8 @@ app = Flask(__name__)
 if not BOT_TOKEN:
     print("ERROR: BOT_TOKEN missing in Render Environment")
 
-BASE_URL = f"https://telegram.org{BOT_TOKEN}"
+BASE_URL = f"https://telegram.org{8660155193:AAEB9kcynAG1JKEGYuSf2ZVAjspHmLoefGo}"
+
 IST = pytz.timezone("Asia/Kolkata")
 
 KEYBOARD = {
