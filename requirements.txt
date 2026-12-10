@@ -1,6 +1,4 @@
-requests
-yfinance
-pandas
-flask
-gunicorn
-websocket-client
+Flask>=3.0,<4
+requests>=2.31,<3
+pandas>=2.2,<3
+gunicorn>=22,<24
