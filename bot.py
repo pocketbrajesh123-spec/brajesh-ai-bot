@@ -9,7 +9,7 @@ from flask import Flask, request
 
 BOT_TOKEN = os.getenv("8660155193:AAEB9kcynAG1JKEGYuSf2ZVAjspHmLoefGo", "").strip()
 VIP_PASS = os.getenv("BRAJESH2027VIP", "").strip()
-PO_SSID = os.getenv("42["auth",{"sessionToken":"72c4122f8632673ac73c5d2ffa75958c","uid":"145827161","lang":"en","currentUrl":"cabinet","isChart":1}]", "").strip()
+PO_SSID = os.getenv("42["auth",{"sessionToken":"72c4122f8632673ac73c5d2ffa75958c","uid":"145827161","lang":"en","currentUrl":"cabinet","isChart":1}] a ha", "").strip()
 
 app = Flask(__name__)
 
@@ -279,4 +279,3 @@ def webhook():
 
     return "OK", 200
 
-if __name__ == "__main__":
